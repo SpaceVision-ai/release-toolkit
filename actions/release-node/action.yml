@@ -30,6 +30,13 @@ inputs:
     default: ""
   github_token:
     required: true
+  back_merge_token:
+    description: >-
+      Token for the back-merge PR, used only when develop rejects the direct push
+      (e.g. required status checks). Empty = github_token; then the PR's pull_request
+      checks wait for "Approve workflows to run". A PAT/App token runs them right away.
+    required: false
+    default: ""
   openai_api_key:
     required: true
 
@@ -119,7 +126,8 @@ runs:
         git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git
         git fetch origin
         git checkout main 2>/dev/null || git checkout -b main origin/main
-        git merge origin/release --no-edit
+        # release가 릴리즈 산출물의 source of truth. version/CHANGELOG 충돌 시 항상 release 채택.
+        git merge origin/release --no-edit -X theirs
         git push origin main
 
     - name: Trigger deploy workflow (after main sync)
@@ -131,17 +139,16 @@ runs:
       run: gh workflow run "$DEPLOY_WORKFLOW" --ref main --repo ${{ github.repository }}
 
     - name: Back-merge main → develop
+      id: back_merge
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
-      run: |
-        git fetch origin
-        git checkout develop 2>/dev/null || git checkout -b develop origin/develop
-        git merge origin/main --no-edit
-        git push origin develop
+        GH_TOKEN: ${{ inputs.back_merge_token || inputs.github_token }}
+      # develop에 바로 push하고, 보호 규칙이 거부하면 임시 브랜치 + develop 대상 PR로 올린다.
+      run: node "$GITHUB_ACTION_PATH/../../packages/core/scripts/back-merge.mjs"
 
     - name: Trigger dev deploy workflow (after develop sync)
-      if: ${{ inputs.trigger_dev_deploy_workflow != '' }}
+      # 백머지가 PR로 갔으면 develop이 아직 그대로다. PR 병합 뒤에 배포한다.
+      if: ${{ inputs.trigger_dev_deploy_workflow != '' && steps.back_merge.outputs.mode != 'pr' }}
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}

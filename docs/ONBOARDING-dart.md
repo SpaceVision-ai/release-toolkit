@@ -105,7 +105,7 @@ feat!: BREAKING CHANGE 설명
 3. `bump-pubspec.mjs`가 pubspec.yaml version + build number 교체
 4. `CHANGELOG.md` 자동 생성
 5. `polish-release-notes.mjs`가 AI로 GitHub Release 노트 정제
-6. release → main 동기화 + main → develop 백머지
+6. release → main 동기화 + main → develop 백머지 (develop이 직접 push를 거부하면 PR로 올린다 — `back_merge_token` 등은 [ONBOARDING-node.md 2.6](ONBOARDING-node.md#26-develop-보호-규칙과-백머지) 참고)
 
 ## 참고
 
