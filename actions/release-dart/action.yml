@@ -30,6 +30,13 @@ inputs:
     description: "Back-merge main to develop after release"
     required: false
     default: "true"
+  back_merge_token:
+    description: >-
+      Token for the back-merge PR, used only when develop rejects the direct push
+      (e.g. required status checks). Empty = github.token; then the PR's pull_request
+      checks wait for "Approve workflows to run". A PAT/App token runs them right away.
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -126,18 +133,17 @@ runs:
       run: gh workflow run "$DEPLOY_WORKFLOW" --ref main --repo ${{ github.repository }}
 
     - name: Back-merge main → develop
+      id: back_merge
       if: ${{ inputs.back_merge_to_develop == 'true' }}
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: |
-        git fetch origin
-        git checkout develop 2>/dev/null || git checkout -b develop origin/develop
-        git merge origin/main --no-edit -X theirs
-        git push origin develop
+        GH_TOKEN: ${{ inputs.back_merge_token || github.token }}
+      # develop에 바로 push하고, 보호 규칙이 거부하면 임시 브랜치 + develop 대상 PR로 올린다.
+      run: node "$GITHUB_ACTION_PATH/../../packages/core/scripts/back-merge.mjs"
 
     - name: Trigger dev deploy workflow (after develop sync)
-      if: ${{ inputs.back_merge_to_develop == 'true' && inputs.trigger_dev_deploy_workflow != '' }}
+      # 백머지가 PR로 갔으면 develop이 아직 그대로다. PR 병합 뒤에 배포한다.
+      if: ${{ inputs.back_merge_to_develop == 'true' && inputs.trigger_dev_deploy_workflow != '' && steps.back_merge.outputs.mode != 'pr' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
