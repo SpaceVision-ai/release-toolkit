@@ -8,6 +8,7 @@ inputs:
   from_ref: { description: "직전 출시 릴리즈 태그", default: "" }
   start_ref: { description: "사이클 시작 커밋", default: "" }
   final_ref: { description: "최종 빌드 커밋", default: "" }
+  build_number: { description: "start: 시작 빌드 번호. 있으면 develop의 pubspec 버전을 <version>+<번호>로 맞추는 PR을 올린다", default: "" }
   facts: { description: "publish: 사이클 정보 JSON", default: "{}" }
   openai_api_key: { description: "start 요약용 (없으면 원문 노트)", default: "" }
   token: { description: "gh(릴리즈·PR) 토큰. 기본 GITHUB_TOKEN으로 만든 PR은 다른 워크플로(main-gate·test)를 실행하지 않으므로 PAT/App 토큰을 넘긴다", default: "${{ github.token }}" }
@@ -33,5 +34,6 @@ runs:
         APP_FROM_REF: ${{ inputs.from_ref }}
         APP_START_REF: ${{ inputs.start_ref }}
         APP_FINAL_REF: ${{ inputs.final_ref }}
+        APP_BUILD_NUMBER: ${{ inputs.build_number }}
         APP_FACTS: ${{ inputs.facts }}
       run: node "$GITHUB_ACTION_PATH/../../packages/core/scripts/app-release.mjs" "${{ inputs.stage }}"

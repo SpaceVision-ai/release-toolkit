@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { compareVersion } from "./app-version.mjs";
 import { parseCommits, readCommitLines, renderNotes } from "./app-release-notes.mjs";
 
 const FIXES = "## 테스트 중 수정";
@@ -33,7 +34,7 @@ const patchRelease = (run, repo, id, { strings = {}, booleans = {}, bodyFile }) 
   run("gh", args);
 };
 
-export function startRelease({ run, repo, version, fromRef, startRef, polish, writeFile }) {
+export function startRelease({ run, repo, version, build, fromRef, startRef, polish, writeFile }) {
   const raw = notesFor(run, repo, fromRef, startRef);
   const compare = fromRef ? `\n\n**전체 변경 비교**: [\`${fromRef}...${startRef.slice(0, 7)}\`](https://github.com/${repo}/compare/${fromRef}...${startRef})` : "";
   // 커밋이 없으면 AI에 보낼 내용이 없다.
@@ -45,6 +46,65 @@ export function startRelease({ run, repo, version, fromRef, startRef, polish, wr
   } else {
     run("gh", ["release", "create", version, "-R", repo, "--draft", "--title", version, "--target", startRef, "--notes-file", file]);
   }
+  // pubspec은 로컬 빌드용 편의 값이다. 실패해도 초안 작업은 이미 끝났으니 경고만 남긴다.
+  try {
+    syncPubspec(run, repo, version, build);
+  } catch (err) {
+    // ::warning::은 Actions 실행 요약에 경고로 뜬다. 평문 로그로는 아무도 못 본다.
+    console.warn(`::warning::pubspec 버전 맞춤 실패(건너뜀): ${String(err.message ?? err)}`);
+  }
+}
+
+const VERSION_LINE = /^version:\s*(\S+)/m;
+
+const readContent = (run, repo, ref) => {
+  const f = JSON.parse(run("gh", ["api", `repos/${repo}/contents/pubspec.yaml?ref=${ref}`]));
+  return { text: Buffer.from(f.content, "base64").toString("utf8"), sha: f.sha };
+};
+
+// develop의 pubspec `version:`을 `<버전>+<시작 빌드 번호>`로 맞추는 PR을 올린다.
+// 작업 트리는 건드리지 않고 GitHub API만 쓴다. 버전이 거꾸로 가거나 이미 같으면 건너뛴다.
+export function syncPubspec(run, repo, version, build) {
+  if (!build) return { synced: false };
+  const target = `${version}+${build}`;
+  const develop = readContent(run, repo, "develop");
+  const current = develop.text.match(VERSION_LINE)?.[1];
+  if (!current) throw new Error("pubspec.yaml에 version 줄이 없음");
+  const [curVersion, curBuild] = current.split("+");
+  const order = compareVersion(curVersion, version);
+  // 핫픽스는 develop보다 낮은 버전이다. 같은 버전이면 빌드 번호가 더 높을 때만 올린다.
+  if (order > 0 || (order === 0 && Number(curBuild ?? 0) >= Number(build))) {
+    console.log(`pubspec: develop ${current} >= ${target}, 건너뜀`);
+    return { synced: false };
+  }
+
+  const branch = `chore/pubspec-${version}`;
+  const head = JSON.parse(run("gh", ["api", `repos/${repo}/git/ref/heads/develop`])).object.sha;
+  try {
+    run("gh", ["api", "-X", "POST", `repos/${repo}/git/refs`, "-f", `ref=refs/heads/${branch}`, "-f", `sha=${head}`]);
+  } catch (err) {
+    if (!String(err.message ?? err).includes("already exists")) throw err;
+    // 닫힌 PR이 남긴 브랜치는 옛 develop에 있다. 현재 develop으로 옮긴 뒤 고친다.
+    run("gh", ["api", "-X", "PATCH", `repos/${repo}/git/refs/heads/${branch}`, "-f", `sha=${head}`, "-F", "force=true"]);
+  }
+  const onBranch = readContent(run, repo, branch);
+  if (onBranch.text.match(VERSION_LINE)?.[1] !== target) {
+    const next = onBranch.text.replace(VERSION_LINE, `version: ${target}`);
+    run("gh", [
+      "api", "-X", "PUT", `repos/${repo}/contents/pubspec.yaml`,
+      "-f", `message=chore: pubspec 버전을 ${target}로 맞춤`,
+      "-f", `content=${Buffer.from(next, "utf8").toString("base64")}`,
+      "-f", `sha=${onBranch.sha}`,
+      "-f", `branch=${branch}`,
+    ]);
+  }
+  createPr(run, ["-R", repo, "--base", "develop", "--head", branch, "--title", `chore: pubspec 버전을 ${target}로 맞춤`, "--body", "테스트 시작 빌드에서 자동 생성한 PR입니다. pubspec 버전은 로컬 빌드용 값이며, 체크를 통과하면 자동 병합됩니다."]);
+  try {
+    run("gh", ["pr", "merge", branch, "-R", repo, "--auto", "--merge"]);
+  } catch (err) {
+    console.warn(`::warning::pubspec PR 자동 병합 설정 실패, PR 상태 확인 필요: ${String(err.message ?? err)}`);
+  }
+  return { synced: true };
 }
 
 export function withFixes(body, fixes) {
@@ -164,6 +224,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     run,
     repo: process.env.GITHUB_REPOSITORY,
     version: process.env.APP_VERSION,
+    build: process.env.APP_BUILD_NUMBER || null,
     fromRef: process.env.APP_FROM_REF || null,
     startRef: process.env.APP_START_REF,
     finalRef: process.env.APP_FINAL_REF,
