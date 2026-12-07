@@ -1,5 +1,12 @@
 # @spacevision-ai/release-toolkit-node
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [[`7f6b4b6`](https://github.com/SpaceVision-ai/release-toolkit/commit/7f6b4b6771ad48b658c9392adccef39ee57f99c6)]:
+  - @spacevision-ai/release-toolkit-core@0.2.0
+
 ## 0.1.3
 
 ### Patch Changes
