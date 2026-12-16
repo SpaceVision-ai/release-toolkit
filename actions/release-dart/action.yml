@@ -10,6 +10,10 @@ inputs:
     description: "pnpm version"
     required: false
     default: "10"
+  github_token:
+    description: "Token for semantic-release and git pushes (release, main, develop). Pass an app token where main/develop reject direct pushes."
+    required: false
+    default: ${{ github.token }}
   openai_api_key:
     description: "OpenAI API key for AI release notes polish"
     required: false
@@ -33,7 +37,7 @@ inputs:
   back_merge_token:
     description: >-
       Token for the back-merge PR, used only when develop rejects the direct push
-      (e.g. required status checks). Empty = github.token; then the PR's pull_request
+      (e.g. required status checks). Empty = github_token; with github.token the PR's pull_request
       checks wait for "Approve workflows to run". A PAT/App token runs them right away.
     required: false
     default: ""
@@ -86,7 +90,7 @@ runs:
     - name: Configure Git
       shell: bash
       run: |
-        git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+        git remote set-url origin "https://x-access-token:${{ inputs.github_token }}@github.com/${{ github.repository }}.git"
         git config --global user.name "github-actions[bot]"
         git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
@@ -104,7 +108,7 @@ runs:
     - name: Run semantic-release
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}
         OPENAI_API_KEY: ${{ inputs.openai_api_key }}
         GITHUB_REPOSITORY: ${{ github.repository }}
         GIT_AUTHOR_NAME: github-actions[bot]
@@ -117,7 +121,7 @@ runs:
       if: ${{ inputs.sync_to_main == 'true' }}
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
         git fetch origin
         git checkout main 2>/dev/null || git checkout -b main origin/main
@@ -137,7 +141,7 @@ runs:
       if: ${{ inputs.back_merge_to_develop == 'true' }}
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.back_merge_token || github.token }}
+        GH_TOKEN: ${{ inputs.back_merge_token || inputs.github_token }}
       # develop에 바로 push하고, 보호 규칙이 거부하면 임시 브랜치 + develop 대상 PR로 올린다.
       run: node "$GITHUB_ACTION_PATH/../../packages/core/scripts/back-merge.mjs"
 
