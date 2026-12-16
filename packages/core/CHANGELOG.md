@@ -1,5 +1,19 @@
 # @spacevision-ai/release-toolkit-core
 
+## 0.2.0
+
+### Minor Changes
+
+- [#14](https://github.com/SpaceVision-ai/release-toolkit/pull/14) [`7f6b4b6`](https://github.com/SpaceVision-ai/release-toolkit/commit/7f6b4b6771ad48b658c9392adccef39ee57f99c6) Thanks [@YoungJinJeong](https://github.com/YoungJinJeong)! - app-release start 단계에서 develop의 pubspec.yaml `version:`을 `<버전>+<시작 빌드 번호>`로 맞추는 PR을 올리고 자동 병합을 켠다. action에 `build_number` 입력을 추가했다. develop 버전이 더 높거나 이미 같으면 건너뛰고, 실패해도 start 단계는 성공으로 둔다.
+
+## 0.1.0
+
+### Minor Changes
+
+- [#13](https://github.com/SpaceVision-ai/release-toolkit/pull/13) [`c4feaa3`](https://github.com/SpaceVision-ai/release-toolkit/commit/c4feaa3c50784284c5e09f2255fdeee11b70e14b) Thanks [@fupfin-sv](https://github.com/fupfin-sv)! - release-node·release-dart 액션의 main → develop 백머지가 develop 보호 규칙(required status check 등)에 거부되면 같은 병합 커밋을 `chore/backmerge-<sha>` 브랜치로 올려 develop 대상 PR을 열고 auto-merge를 건다. 보호 규칙이 없는 저장소는 예전처럼 바로 push한다. PR을 여는 토큰을 바꾸는 `back_merge_token` 입력을 더했다. auto-merge를 못 걸어도 릴리즈는 실패하지 않는다.
+
+  main·develop에만 있던 release-node의 `-X theirs` 병합(release → main 동기화, main → develop 백머지)도 함께 release에 들여 v0에 반영한다.
+
 ## 0.0.2
 
 ### Patch Changes
