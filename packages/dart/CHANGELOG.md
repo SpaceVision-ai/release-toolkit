@@ -1,5 +1,19 @@
 # @spacevision-ai/release-toolkit-dart
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [[`7f6b4b6`](https://github.com/SpaceVision-ai/release-toolkit/commit/7f6b4b6771ad48b658c9392adccef39ee57f99c6)]:
+  - @spacevision-ai/release-toolkit-core@0.2.0
+
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [[`c4feaa3`](https://github.com/SpaceVision-ai/release-toolkit/commit/c4feaa3c50784284c5e09f2255fdeee11b70e14b)]:
+  - @spacevision-ai/release-toolkit-core@0.1.0
+
 ## 0.0.2
 
 ### Patch Changes
