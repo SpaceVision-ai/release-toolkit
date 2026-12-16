@@ -21,6 +21,10 @@ on:
       trigger_dev_deploy_workflow:
         type: string
         default: ""
+      app_environment:
+        type: string
+        default: ""
+        description: "Environment holding RELEASE_APP_PRIVATE_KEY (secret) and RELEASE_APP_CLIENT_ID (variable). Set it when main/develop reject direct pushes; git pushes then use the svai-automation app token. Empty = GITHUB_TOKEN."
     secrets:
       OPENAI_API_KEY:
         required: false
@@ -35,9 +39,27 @@ jobs:
   release:
     if: ${{ !contains(github.event.head_commit.message, 'skip ci') }}
     runs-on: ubuntu-latest
+    # 빈 문자열이면 환경 없이 돈다.
+    environment: ${{ inputs.app_environment }}
     steps:
+      # main·develop이 직접 push를 막는 레포(조직 규칙 secret-scan-required)는 규칙 우회자인 svai-automation 앱 토큰으로 올린다.
+      # 키는 호출 레포의 환경 비밀값이라 호출 쪽에서 넘길 수 없어(workflow_call은 environment를 받지 않는다) 이 잡이 환경을 직접 쓴다.
+      - id: release-app-token
+        if: ${{ inputs.app_environment != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          # release→main·백머지에 워크플로 파일 변경이 섞이면 이 권한 없이는 push가 거부된다.
+          permission-workflows: write
+
       - uses: SpaceVision-ai/release-toolkit/actions/release-dart@v0
         with:
+          github_token: ${{ steps.release-app-token.outputs.token || github.token }}
           node_version: ${{ inputs.node_version }}
           pnpm_version: ${{ inputs.pnpm_version }}
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}

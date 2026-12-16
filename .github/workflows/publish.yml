@@ -18,6 +18,8 @@ jobs:
   publish:
     if: ${{ !contains(github.event.head_commit.message, 'skip ci') }}
     runs-on: ubuntu-latest
+    # 앱 키는 release 환경에만 있고, 그 환경은 release 브랜치에서 도는 잡만 쓸 수 있다(secret-guard just automation-app-key-put).
+    environment: release
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,10 +44,26 @@ jobs:
       - name: Run tests
         run: pnpm -r test
 
+      # main·develop은 조직 규칙 secret-scan-required로 직접 push가 막혀 GITHUB_TOKEN으로는 올릴 수 없다.
+      # 규칙 우회자로 등록된 조직 앱(svai-automation)의 토큰으로 버전 커밋·메이저 태그·main 동기화·백머지를 올린다.
+      # 앱 토큰 push는 main·develop의 CI를 깨운다. release로 올리는 버전 커밋은 [skip ci]라 이 워크플로를 다시 깨우지 않는다.
+      - id: release-app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: release-toolkit
+          permission-contents: write
+          # release→main·백머지에 워크플로 파일 변경이 섞이면 이 권한 없이는 push가 거부된다.
+          permission-workflows: write
+
       - name: Configure Git
+        env:
+          RELEASE_PUSH_TOKEN: ${{ steps.release-app-token.outputs.token }}
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${RELEASE_PUSH_TOKEN}@github.com/${{ github.repository }}.git"
 
       - name: Apply changesets versions
         env:
@@ -53,10 +71,7 @@ jobs:
         run: pnpm exec changeset version
 
       - name: Commit version bumps to release branch
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git
           if ! git diff --quiet; then
             git add -A
             git commit -m "chore(release): apply changeset version bumps [skip ci]"
@@ -72,8 +87,6 @@ jobs:
         run: pnpm exec changeset publish
 
       - name: Move major tag (v0/v1/…)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # packages/node/package.json에서 직접 major 버전 추출.
           # git tag --sort=-v:refname은 "v0" 같은 major-only tag를 @scope/pkg@X.Y.Z보다
@@ -89,8 +102,6 @@ jobs:
           git push origin "${MAJOR_TAG}" --force
 
       - name: Sync release → main
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git fetch origin
           git checkout main 2>/dev/null || git checkout -b main origin/main
@@ -98,8 +109,6 @@ jobs:
           git push origin main
 
       - name: Back-merge main → develop
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git fetch origin
           git checkout develop 2>/dev/null || git checkout -b develop origin/develop
