@@ -1,6 +1,8 @@
 // packages/core/tests/back-merge.test.mjs
-import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backMerge } from "../scripts/back-merge.mjs";
 
@@ -48,7 +50,7 @@ describe("backMerge", () => {
     expect(result).toEqual({ mode: "noop" });
   });
 
-  it("직접 push가 거부되면 같은 병합 커밋을 임시 브랜치로 올려 develop 대상 PR을 열고 자동 병합을 건다", () => {
+  it("직접 push가 거부되면 병합 결과를 임시 브랜치로 올려 develop 대상 PR을 열고 자동 병합을 건다", () => {
     const warnings = [];
     const { run, calls } = fakeRun({
       ...ahead,
@@ -99,6 +101,65 @@ describe("backMerge", () => {
     expect(() => backMerge({ run, repo: "o/r", warn: () => {} })).toThrow(
       /not permitted[\s\S]*compare\/develop\.\.\.chore\/backmerge-abc1234[\s\S]*back_merge_token/,
     );
+  });
+});
+
+describe("backMerge (실제 git)", () => {
+  const RELEASE = "chore(release): 1.1.0 [skip ci]";
+  let dir;
+  let git;
+
+  // develop은 1.0.0에 머물고 main만 릴리즈 커밋으로 앞선 저장소. 백머지가 fast-forward가 된다.
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "back-merge-"));
+    const origin = join(dir, "origin.git");
+    const work = join(dir, "work");
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com",
+      GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com",
+    };
+    execFileSync("git", ["init", "-q", "--bare", origin], { env });
+    execFileSync("git", ["init", "-q", "-b", "main", work], { env });
+    git = (...args) => execFileSync("git", args, { cwd: work, env, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    git("remote", "add", "origin", origin);
+    git("commit", "-q", "--allow-empty", "-m", "chore(release): 1.0.0 [skip ci]");
+    git("push", "-q", "origin", "main", "main:develop");
+    writeFileSync(join(work, "CHANGELOG.md"), "1.1.0\n");
+    git("add", "CHANGELOG.md");
+    git("commit", "-q", "-m", RELEASE);
+    git("push", "-q", "origin", "main");
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const runWith = (protectedDevelop) => (cmd, args) => {
+    if (cmd === "gh") return "https://github.com/o/r/pull/9\n";
+    if (protectedDevelop && args.includes("HEAD:refs/heads/develop")) throw rejected();
+    return git(...args);
+  };
+
+  it("PR 브랜치의 마지막 커밋에 [skip ci]가 없고, 내용은 main과 같다", () => {
+    const { branch } = backMerge({ run: runWith(true), repo: "o/r", warn: () => {} });
+    git("fetch", "-q", "origin");
+    expect(git("log", "-1", "--format=%B", `origin/${branch}`)).not.toMatch(/skip ci/);
+    expect(git("diff", "origin/main", `origin/${branch}`)).toBe("");
+    expect(git("merge-base", "--is-ancestor", "origin/main", `origin/${branch}`)).toBe("");
+  });
+
+  it("쓰는 저장소의 커밋 훅이 백머지를 막지 않는다", () => {
+    const hooks = join(dir, "hooks");
+    mkdirSync(hooks);
+    writeFileSync(join(hooks, "commit-msg"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    git("config", "core.hooksPath", hooks);
+    expect(backMerge({ run: runWith(true), repo: "o/r", warn: () => {} }).mode).toBe("pr");
+  });
+
+  it("바로 push할 수 있으면 커밋을 덧붙이지 않는다", () => {
+    expect(backMerge({ run: runWith(false), repo: "o/r", warn: () => {} })).toEqual({ mode: "push" });
+    git("fetch", "-q", "origin");
+    expect(git("rev-parse", "origin/develop")).toBe(git("rev-parse", "origin/main"));
   });
 });
 
