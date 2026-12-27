@@ -131,12 +131,12 @@ wrapper workflow에서 composite action이 실행되면, toolkit 레포가 runne
 
 ### 2.6 develop 보호 규칙과 백머지
 
-릴리즈 마지막에 main을 develop에 `-X theirs`(main 채택)로 병합해 **develop에 바로 push**한다. develop에 required status check 같은 보호 규칙이 있어 push가 거부되면, 같은 병합 커밋을 `chore/backmerge-<main SHA>` 브랜치로 올리고 **develop 대상 PR**을 연 뒤 auto-merge를 걸어 둔다. 보호 규칙이 없는 저장소는 지금처럼 바로 반영되므로 설정을 바꿀 것이 없다.
+릴리즈 마지막에 main을 develop에 `-X theirs`(main 채택)로 병합해 **develop에 바로 push**한다. develop에 required status check 같은 보호 규칙이 있어 push가 거부되면, 병합 결과를 `chore/backmerge-<main SHA>` 브랜치로 올리고 **develop 대상 PR**을 연 뒤 auto-merge를 걸어 둔다. 보호 규칙이 없는 저장소는 지금처럼 바로 반영되므로 설정을 바꿀 것이 없다.
 
 PR로 갈 때 알아 둘 것:
 
 - **PR을 누가 여는가.** 기본 `GITHUB_TOKEN`으로 PR을 열려면 저장소 Settings → Actions → General의 "Allow GitHub Actions to create and approve pull requests"를 켜야 한다. 꺼져 있으면 백머지 단계가 실패하고, 오류에 수동 PR 링크가 남는다(릴리즈·main 동기화는 이미 끝난 뒤다).
-- **체크가 도는가.** `GITHUB_TOKEN`으로 연 PR의 `pull_request` 워크플로는 "Approve workflows to run" 승인 대기로 만들어진다. 쓰기 권한자가 승인하면 돌고, 그 결과가 required check를 채운다. 승인 없이 바로 돌게 하려면 `back_merge_token`에 PAT 또는 GitHub App 토큰(contents·pull-requests 쓰기)을 넘긴다.
+- **체크가 도는가.** PR의 마지막 커밋에 `[skip ci]`가 있으면 GitHub이 체크를 아예 만들지 않는다. 릴리즈 커밋이 그대로 마지막 커밋이 되지 않도록 빈 커밋을 하나 얹는다. `GITHUB_TOKEN`으로 연 PR의 `pull_request` 워크플로는 "Approve workflows to run" 승인 대기로 만들어진다. 쓰기 권한자가 승인하면 돌고, 그 결과가 required check를 채운다. 승인 없이 바로 돌게 하려면 `back_merge_token`에 PAT 또는 GitHub App 토큰(contents·pull-requests 쓰기)을 넘긴다.
 - **`workflow_dispatch`로는 못 채운다.** PR head 브랜치에 `workflow_dispatch`로 돌린 잡의 체크는 이름이 같아도 required check로 인정되지 않는다([GitHub 문서](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#checks-from-some-workflow-jobs-are-not-evaluated)).
 - **병합.** 저장소에 auto-merge가 꺼져 있으면 경고만 남기고 릴리즈는 성공으로 끝난다. 체크 통과 뒤 사람이 병합한다.
 - **dev 배포.** 백머지가 PR로 가면 `trigger_dev_deploy_workflow`는 돌리지 않는다(develop이 아직 그대로라서). develop push로 도는 배포라면 PR 병합 때 돈다. auto-merge를 `GITHUB_TOKEN`으로 걸었다면 그 병합 push는 다른 워크플로를 실행하지 않으므로, 배포가 필요하면 손으로 돌린다.
