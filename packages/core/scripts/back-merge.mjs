@@ -2,8 +2,8 @@
 // 릴리즈 뒤 main → develop 백머지. release-node·release-dart 액션이 함께 쓴다.
 // git·gh 호출은 run으로 주입받는다.
 //
-// develop에 바로 push하고, 거부되면(required status check 등 보호 규칙) 같은 병합 커밋을
-// 임시 브랜치에 올려 develop 대상 PR로 남긴다. 보호 규칙이 없는 저장소는 예전처럼 바로 반영된다.
+// develop에 바로 push하고, 거부되면(required status check 등 보호 규칙) 병합 결과에 빈 커밋을 얹어
+// 임시 브랜치에 올리고 develop 대상 PR로 남긴다. 보호 규칙이 없는 저장소는 예전처럼 바로 반영된다.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -41,13 +41,18 @@ export function backMerge({ run, repo, warn = console.warn }) {
 
   const main = String(run("git", ["rev-parse", "--short", "origin/main"])).trim();
   const branch = `chore/backmerge-${main}`;
+  const title = `chore: main → develop 백머지 (${main})`;
+  // develop에 새 커밋이 없으면 병합이 fast-forward라 `[skip ci]` 릴리즈 커밋이 PR의 head가 되고,
+  // GitHub이 pull_request 워크플로를 아예 만들지 않는다. 표시가 없는 빈 커밋을 head로 둔다.
+  // --no-verify: 쓰는 저장소의 커밋 훅(husky 등)이 이 커밋을 막지 않게 한다.
+  run("git", ["commit", "--allow-empty", "--no-verify", "-m", title]);
   // CI가 만든 임시 브랜치. 다시 실행할 때 develop이 움직였어도 거부되지 않게 강제로 맞춘다.
   run("git", ["push", "origin", `+HEAD:refs/heads/${branch}`]);
   let url;
   try {
     url = openPr(
       run, repo, branch,
-      `chore: main → develop 백머지 (${main})`,
+      title,
       [
         "릴리즈 뒤 main을 develop에 되돌리는 자동 백머지 PR입니다.",
         "develop 보호 규칙 때문에 직접 push하지 못해 PR로 올렸습니다. 병합 충돌은 `-X theirs`(main 채택)로 이미 풀려 있습니다.",
