@@ -1,5 +1,11 @@
 # @spacevision-ai/release-toolkit-core
 
+## 0.2.1
+
+### Patch Changes
+
+- [#19](https://github.com/SpaceVision-ai/release-toolkit/pull/19) [`d28db09`](https://github.com/SpaceVision-ai/release-toolkit/commit/d28db0907abad0b57d021dddcece88c1da805061) Thanks [@fupfin-sv](https://github.com/fupfin-sv)! - 백머지가 PR로 갈 때 `[skip ci]`가 없는 빈 커밋을 마지막에 얹는다. develop에 새 커밋이 없으면 `[skip ci]`가 붙은 릴리즈 커밋이 PR의 마지막 커밋이 되어 체크가 아예 만들어지지 않던 문제를 고친다. develop에 바로 push하는 저장소는 그대로다.
+
 ## 0.2.0
 
 ### Minor Changes
